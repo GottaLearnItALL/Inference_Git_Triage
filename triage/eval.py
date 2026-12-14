@@ -143,6 +143,7 @@ if __name__ == "__main__":
 
     n, correct, misses = grade(test, llm_comp,true_component, config,results)
     print(f"component  n={n}  LLM={correct / n:.0%}")
+    print(misses)
     print("Misses",len(misses))
 
     for field, fn in [("type", true_type), ("component", true_component)]:
