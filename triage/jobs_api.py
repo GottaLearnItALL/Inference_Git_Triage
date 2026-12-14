@@ -9,6 +9,7 @@ from datetime import datetime,timezone
 import asyncio
 from triage.git_triage import build_text
 from openai import AsyncOpenAI
+from triage.settings import INFERENCE_BASE_URL
 import json
 from typing import Literal
 from urllib.parse import urlsplit
@@ -20,7 +21,7 @@ _SHORT_FORM = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 MAX_ATTEMPTS = 3
 
 
-client = AsyncOpenAI(base_url="http://127.0.0.1:8000/v1", api_key='x')
+client = AsyncOpenAI(base_url=INFERENCE_BASE_URL, api_key='x')
 
 job_api = APIRouter()
 

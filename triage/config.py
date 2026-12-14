@@ -4,6 +4,7 @@ import requests
 import sqlite3
 from dotenv import load_dotenv
 from triage.db import DB_PATH
+from triage.settings import INFERENCE_BASE_URL
 import os
 from triage.labels import map_types
 from openai import OpenAI
@@ -12,7 +13,7 @@ from collections import Counter
 from openai import OpenAI
 import regex as re
 
-client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key='x')
+client = OpenAI(base_url=INFERENCE_BASE_URL, api_key='x')
 
 
 import json

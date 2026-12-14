@@ -1,5 +1,6 @@
 import sqlite3
 from triage.db import DB_PATH
+from triage.settings import TRIAGE_URL
 import requests
 
 REPO = "langchain-ai/langchain"
@@ -45,7 +46,7 @@ if not still_open:
     raise SystemExit("nothing to submit")
 
 
-r = requests.post("http://127.0.0.1:8000/v1/jobs", json={
+r = requests.post(f"{TRIAGE_URL}/v1/jobs", json={
     "repo": REPO,
     "issue_numbers": still_open,
     "config": "added display_names for config_final.",
