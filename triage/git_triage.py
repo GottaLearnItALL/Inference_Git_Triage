@@ -1,13 +1,11 @@
 from openai import OpenAI
 import json
 from triage.db import DB_PATH
+from triage.settings import INFERENCE_BASE_URL
 import sqlite3
-from mlx_lm import load
 from statistics import median
 
-client = OpenAI(base_url="http://127.0.0.1:8000/v1", api_key='x')
-
-model,tokenizer = load('mlx-community/Qwen3-4B-Instruct-2507-4bit')
+client = OpenAI(base_url=INFERENCE_BASE_URL, api_key='x')
 
 MAX_CHARS = 6000
 
@@ -57,6 +55,10 @@ def true_value(labels,vocab):
 # GIT TRIAGE V1
 
 if __name__ == "__main__":
+    # Dev-only token analysis: needs mlx-lm installed, which this repo does not depend on.
+    from mlx_lm import load
+    model,tokenizer = load('mlx-community/Qwen3-4B-Instruct-2507-4bit')
+
     conn = sqlite3.connect(DB_PATH)
     rows = conn.execute("SELECT number, title, body, labels FROM issues").fetchall()
 
