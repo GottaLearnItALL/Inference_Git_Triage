@@ -8,8 +8,10 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Secrets
 .env
 
 # Local / runtime data
-data/*.db
+*.db
 .DS_Store

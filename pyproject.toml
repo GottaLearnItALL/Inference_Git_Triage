@@ -1,14 +1,14 @@
 [project]
-name = "qwen-inference-server"
+name = "inference-git-triage"
 version = "0.1.0"
-description = "Add your description here"
+description = "Batch GitHub issue triage on top of a local OpenAI-compatible inference server"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "dotenv>=0.9.9",
     "fastapi>=0.141.1",
-    "matplotlib>=3.11.2",
     "openai>=3.29.0",
+    "regex>=2026.9.10",
     "requests>=2.34.2",
     "scikit-learn>=1.10.0",
     "uvicorn>=0.53.0",
