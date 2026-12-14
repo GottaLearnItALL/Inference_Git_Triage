@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qwen inference server + issue triage: run report</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --card: #ffffff;
+    --ink: #1b1d21;
+    --muted: #5f6570;
+    --line: #e3e4e8;
+    --accent: #2563eb;
+    --accent-soft: #dbe6fd;
+    --grey-bar: #b8bcc6;
+    --radius: 10px;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 20px 72px; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 10px; letter-spacing: -0.01em; }
+  h2 { font-size: 1.2rem; margin: 0 0 4px; }
+  .lede { color: var(--muted); margin: 0 0 14px; max-width: 760px; }
+  .links { display: flex; flex-wrap: wrap; gap: 10px; }
+  .links a {
+    border: 1px solid var(--line); background: var(--card);
+    padding: 6px 12px; border-radius: 999px; font-size: 0.9rem;
+  }
+  section { margin-top: 48px; }
+  .section-sub { color: var(--muted); margin: 0 0 18px; font-size: 0.95rem; }
+  .num { font-variant-numeric: tabular-nums; }
+
+  /* Stat cards */
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
+  .card .label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .card .value { font-size: 1.7rem; font-weight: 650; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
+  .card .value.small { font-size: 1.05rem; font-weight: 600; }
+  .card .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
+  .value.ok { color: var(--accent); }
+
+  /* Engine */
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
+  .engine-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
+  .engine-side { display: grid; gap: 12px; }
+  .bars { display: grid; gap: 14px; margin-top: 14px; }
+  .bar-row { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; }
+  .bar-row .c { font-size: 0.85rem; color: var(--muted); }
+  .bar-pair { display: grid; gap: 4px; }
+  .bar { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
+  .bar span.fill { display: block; height: 14px; border-radius: 3px; min-width: 2px; }
+  .bar.naive span.fill { background: var(--grey-bar); }
+  .bar.batched span.fill { background: var(--accent); }
+  .bar.missing { color: var(--muted); }
+  .legend { display: flex; gap: 16px; font-size: 0.85rem; color: var(--muted); flex-wrap: wrap; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
+  .big { font-size: 2.2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .big .accent { color: var(--accent); }
+  .big small { font-size: 0.95rem; font-weight: 500; color: var(--muted); }
+  .why { font-size: 0.9rem; color: var(--muted); margin: 10px 0 0; }
+  .panel h3 { margin: 0 0 6px; font-size: 1rem; }
+
+  /* Accuracy */
+  table { width: 100%; border-collapse: collapse; }
+  .acc th, .acc td { padding: 12px 10px; text-align: right; border-bottom: 1px solid var(--line); }
+  .acc th:first-child, .acc td:first-child { text-align: left; }
+  .acc th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+  .acc td { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
+  .acc td.field { font-size: 1rem; font-weight: 600; }
+  .acc td .sub { display: block; font-size: 0.78rem; color: var(--muted); }
+  .acc td.llm { color: var(--accent); font-weight: 700; }
+  .acc-wrap { overflow-x: auto; }
+  .note { margin: 14px 0 0; font-size: 0.92rem; }
+
+  /* Explorer */
+  .filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .filters input, .filters select {
+    width: 100%; font: inherit; font-size: 0.95rem; padding: 9px 10px;
+    border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
+  }
+  .filters input:focus, .filters select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+  .count { font-size: 0.9rem; color: var(--muted); margin-bottom: 8px; }
+  .count strong { color: var(--ink); }
+  .list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); max-height: 640px; overflow: auto; }
+  .issue { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .issue:last-child { border-bottom: 0; }
+  .issue .top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+  .issue .num-link { font-variant-numeric: tabular-nums; font-size: 0.9rem; }
+  .issue .title { font-weight: 600; }
+  .issue .summary { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+  .tag { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #eff0f3; color: #3c414b; }
+  .tag.sev-high { background: #fde8e8; color: #9b1c1c; }
+  .tag.sev-medium { background: #fdf3dc; color: #8a5a00; }
+  .tag.sev-low { background: #e7f5ec; color: #1d6b3a; }
+  .empty { padding: 24px 16px; color: var(--muted); }
+
+  /* Where it broke */
+  .broke { padding-left: 20px; margin: 0; }
+  .broke li { margin-bottom: 10px; }
+  footer { margin-top: 56px; font-size: 0.85rem; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    .wrap { padding: 28px 16px 56px; }
+    h1 { font-size: 1.4rem; }
+    .engine-grid { grid-template-columns: 1fr; }
+    .filters { grid-template-columns: 1fr 1fr; }
+    .cards { grid-template-columns: 1fr 1fr; }
+    .filters input { grid-column: 1 / -1; }
+    .card .value { font-size: 1.45rem; }
+    .acc td { font-size: 1.1rem; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>An LLM inference server built from scratch, used to triage {{ run.total }} open issues of {{ repo }}.</h1>
+  <p class="lede">Qwen3-4B on MLX with a hand-written continuous-batching engine and prefix caching, on one Mac Mini. The engine is the core work, the triage run is the workload that exercises it, and the eval checks the output against the repo's own labels.</p>
+  <nav class="links">
+    <a href="{{ server_repo_url }}">Qwen-Inference-Server on GitHub</a>
+    <a href="{{ triage_repo_url }}">Inference_Git_Triage on GitHub</a>
+  </nav>
+</header>
+
+<section id="run">
+  <h2>Run report</h2>
+  <p class="section-sub">One full triage job (<span class="num">{{ run.job_id }}</span>) over the whole open backlog.</p>
+  <div class="cards">
+    <div class="card"><div class="label">Repo</div><div class="value small"><a href="{{ repo_url }}">{{ repo }}</a></div></div>
+    <div class="card"><div class="label">Snapshot</div><div class="value small num">{{ run.snapshot_date }}</div><div class="hint">open issues fetched from GitHub</div></div>
+    <div class="card"><div class="label">Issues triaged</div><div class="value" data-check="total">{{ run.total }}</div></div>
+    <div class="card"><div class="label">Wall-clock</div><div class="value" data-check="wall">{{ wall }}</div><div class="hint">{{ per_min }} issues/min, 10 workers</div></div>
+    <div class="card"><div class="label">Done</div><div class="value ok" data-check="done">{{ run.done }}</div></div>
+    <div class="card"><div class="label">Failed</div><div class="value" data-check="failed">{{ run.failed }}</div>{% if run.other_status %}<div class="hint">{{ run.other_status }} not finished</div>{% endif %}</div>
+    <div class="card"><div class="label">Cost</div><div class="value">$0</div><div class="hint">local model, no API calls</div></div>
+    <div class="card"><div class="label">Model</div><div class="value small">{{ model }}</div></div>
+    <div class="card"><div class="label">Hardware</div><div class="value small">{{ hardware }}</div><div class="hint">~120 GB/s unified memory</div></div>
+  </div>
+</section>
+
+<section id="engine">
+  <h2>Engine</h2>
+  <p class="section-sub">{{ bench.throughput.note }}.</p>
+  <div class="engine-grid">
+    <div class="panel">
+      <h3>Throughput: one loop per request vs continuous batching</h3>
+      <div class="legend"><span><i style="background:var(--grey-bar)"></i>naive (mlx-lm per request)</span><span><i style="background:var(--accent)"></i>batched engine</span><span>{{ bench.throughput.unit }}</span></div>
+      <div class="bars">
+        {% for b in bars %}
+        <div class="bar-row">
+          <div class="c num">{{ b.c }} user{{ "s" if b.c != 1 }}</div>
+          <div class="bar-pair">
+            {% if b.naive is none %}
+            <div class="bar naive missing">not measured</div>
+            {% else %}
+            <div class="bar naive"><span class="fill" style="width:{{ b.naive_w }}%"></span><span class="num">{{ b.naive }}</span></div>
+            {% endif %}
+            {% if b.batched is none %}
+            <div class="bar batched missing">not measured</div>
+            {% else %}
+            <div class="bar batched"><span class="fill" style="width:{{ b.batched_w }}%"></span><span class="num">{{ b.batched }}</span></div>
+            {% endif %}
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+      <p class="why"><strong>{{ peak_ratio }} peak.</strong> Decoding is memory-bound: naive serving re-reads all ~2 GB of weights per user per token. Batching reads them once per step for every user.</p>
+    </div>
+    <div class="engine-side">
+      <div class="panel">
+        <h3>Prefix caching</h3>
+        <div class="big">{{ bench.prefix_caching.before if bench.prefix_caching.before is not none else "—" }} <small>→</small> <span class="accent">{{ bench.prefix_caching.after if bench.prefix_caching.after is not none else "—" }}</span> <small>{{ bench.prefix_caching.unit }}</small></div>
+        <p class="why"><strong>{{ prefix_ratio }}.</strong> Every triage prompt starts with the same system prompt; the engine prefills it once and copies its KV cache instead of recomputing it per issue.</p>
+      </div>
+      <div class="panel">
+        <h3>Time to first token</h3>
+        <div class="big">{{ bench.ttft.non_streaming if bench.ttft.non_streaming is not none else "—" }} <small>→</small> <span class="accent">{{ bench.ttft.streaming if bench.ttft.streaming is not none else "—" }}</span> <small>{{ bench.ttft.unit }}</small></div>
+        <p class="why"><strong>{{ ttft_ratio }} sooner.</strong> Streaming sends tokens as they are made; same total work, the user just sees text earlier.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="accuracy">
+  <h2>Accuracy</h2>
+  <p class="section-sub">Held-out issues (number divisible by 5), graded against the repo's own labels where they give exactly one answer.</p>
+  <div class="panel acc-wrap">
+    <table class="acc">
+      <thead>
+        <tr><th>Field</th><th>n</th><th>Always guess most common</th><th>TF-IDF + logistic regression</th><th>LLM</th></tr>
+      </thead>
+      <tbody>
+        {% for a in accuracy %}
+        <tr>
+          <td class="field">{{ a.field }}</td>
+          <td data-check="n-{{ a.field }}">{{ a.n }}</td>
+          <td>{{ a.majority }}<span class="sub">“{{ a.majority_label }}”</span></td>
+          <td>{{ a.tfidf }}</td>
+          <td class="llm" data-check="llm-{{ a.field }}">{{ a.llm }}<span class="sub">{{ a.llm_correct }}/{{ a.n }}, {{ a.misses }} misses</span></td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="note">{{ error_line }}</p>
+  </div>
+</section>
+
+<section id="explorer">
+  <h2>Backlog explorer</h2>
+  <p class="section-sub">Every triaged issue with the model's type, component, severity and one-line summary. Links go to the issue on GitHub.</p>
+  <div class="filters">
+    <input id="q" type="search" placeholder="Search titles and summaries" aria-label="Search titles and summaries">
+    <select id="f-type" aria-label="Filter by type"><option value="">All types</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select>
+    <select id="f-comp" aria-label="Filter by component"><option value="">All components</option>{% for c in components %}<option>{{ c }}</option>{% endfor %}</select>
+    <select id="f-sev" aria-label="Filter by severity"><option value="">All severities</option>{% for s in severities %}<option>{{ s }}</option>{% endfor %}</select>
+  </div>
+  <div class="count" id="count" aria-live="polite"></div>
+  <div class="list" id="list"></div>
+</section>
+
+<section id="broke">
+  <h2>Where it broke</h2>
+  <ul class="broke">
+    <li><strong>Prefill froze the batch.</strong> Benchmarks said 132 tok/s at 10 users, the real workload got ~35. Per-step timing showed ~70% of engine time in prefill of ~600-token issues, which led to prefix caching.</li>
+    <li><strong>Memory “leak” that wasn't.</strong> RSS grew ~0.7 GB per request to 11 GB, but active memory stayed at ~2.8 GB: MLX was keeping freed buffers. Capping the cache at 1 GB holds it at ~4 GB.</li>
+    <li><strong>The input leaked the answer.</strong> LangChain's issue template has checkboxes for type and package. The prompt keeps only the description and error output.</li>
+    <li><strong>Retries couldn't help.</strong> Greedy decoding repeats the same mistake, so out-of-list components are mapped to “other” before validation instead.</li>
+  </ul>
+  <p class="note"><a href="{{ readme_url }}">Full write-up in the README →</a></p>
+</section>
+
+<footer>Static page generated by scripts/build_site.py from job {{ run.job_id }}. No data is fetched at view time.</footer>
+</div>
+
+<script type="application/json" id="issues-data">{{ issues | tojson }}</script>
+<script>
+(function () {
+  var REPO = {{ repo | tojson }};
+  var issues = JSON.parse(document.getElementById("issues-data").textContent);
+  var q = document.getElementById("q");
+  var fType = document.getElementById("f-type");
+  var fComp = document.getElementById("f-comp");
+  var fSev = document.getElementById("f-sev");
+  var list = document.getElementById("list");
+  var count = document.getElementById("count");
+
+  issues.forEach(function (i) {
+    i._text = (i.t + " " + i.sum).toLowerCase();
+  });
+
+  function tag(text, cls) {
+    var s = document.createElement("span");
+    s.className = "tag" + (cls ? " " + cls : "");
+    s.textContent = text;
+    return s;
+  }
+
+  function row(i) {
+    var d = document.createElement("div");
+    d.className = "issue";
+    d.dataset.number = i.n;
+    var top = document.createElement("div");
+    top.className = "top";
+    var a = document.createElement("a");
+    a.className = "num-link";
+    a.href = "https://github.com/" + REPO + "/issues/" + i.n;
+    a.target = "_blank";
+    a.rel = "noopener";
+    a.textContent = "#" + i.n;
+    var t = document.createElement("span");
+    t.className = "title";
+    t.textContent = i.t;
+    top.appendChild(a);
+    top.appendChild(t);
+    var s = document.createElement("div");
+    s.className = "summary";
+    s.textContent = i.sum;
+    var tags = document.createElement("div");
+    tags.className = "tags";
+    tags.appendChild(tag(i.type));
+    tags.appendChild(tag(i.comp));
+    tags.appendChild(tag(i.sev, "sev-" + i.sev));
+    d.appendChild(top);
+    d.appendChild(s);
+    d.appendChild(tags);
+    return d;
+  }
+
+  function render() {
+    var words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
+    var ty = fType.value, co = fComp.value, se = fSev.value;
+    var hits = issues.filter(function (i) {
+      if (ty && i.type !== ty) return false;
+      if (co && i.comp !== co) return false;
+      if (se && i.sev !== se) return false;
+      return words.every(function (w) { return i._text.indexOf(w) !== -1; });
+    });
+    var frag = document.createDocumentFragment();
+    hits.forEach(function (i) { frag.appendChild(row(i)); });
+    list.replaceChildren(frag);
+    if (!hits.length) {
+      var e = document.createElement("div");
+      e.className = "empty";
+      e.textContent = "No issues match these filters.";
+      list.appendChild(e);
+    }
+    count.innerHTML = "";
+    var b = document.createElement("strong");
+    b.textContent = hits.length;
+    count.appendChild(b);
+    count.appendChild(document.createTextNode(" of " + issues.length + " issues"));
+  }
+
+  [q, fType, fComp, fSev].forEach(function (el) { el.addEventListener("input", render); });
+  render();
+})();
+</script>
+</body>
+</html>
