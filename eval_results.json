@@ -1,0 +1,93 @@
+{
+  "job_id": "job_c442d24f4b7d",
+  "repo": "langchain-ai/langchain",
+  "fields": {
+    "type": {
+      "llm": {
+        "correct": 119,
+        "n": 124,
+        "accuracy": 0.9596774193548387
+      },
+      "misses": 5,
+      "top_confusions": [
+        {
+          "truth": "bug",
+          "pred": "documentation",
+          "count": 2
+        },
+        {
+          "truth": "bug",
+          "pred": "feature request",
+          "count": 1
+        },
+        {
+          "truth": "feature request",
+          "pred": "bug",
+          "count": 1
+        },
+        {
+          "truth": "documentation",
+          "pred": "feature request",
+          "count": 1
+        }
+      ],
+      "majority": {
+        "label": "bug",
+        "correct": 95,
+        "n": 124,
+        "accuracy": 0.7661290322580645
+      },
+      "tfidf": {
+        "correct": 112,
+        "n": 124,
+        "accuracy": 0.9032258064516129
+      }
+    },
+    "component": {
+      "llm": {
+        "correct": 83,
+        "n": 114,
+        "accuracy": 0.7280701754385965
+      },
+      "misses": 31,
+      "top_confusions": [
+        {
+          "truth": "langchain",
+          "pred": "core",
+          "count": 6
+        },
+        {
+          "truth": "other",
+          "pred": "core",
+          "count": 5
+        },
+        {
+          "truth": "langchain",
+          "pred": "mcp",
+          "count": 5
+        },
+        {
+          "truth": "other",
+          "pred": "openai",
+          "count": 4
+        },
+        {
+          "truth": "langchain",
+          "pred": "other",
+          "count": 2
+        }
+      ],
+      "majority": {
+        "label": "core",
+        "correct": 42,
+        "n": 114,
+        "accuracy": 0.3684210526315789
+      },
+      "tfidf": {
+        "correct": 76,
+        "n": 114,
+        "accuracy": 0.6666666666666666
+      }
+    }
+  }
+}

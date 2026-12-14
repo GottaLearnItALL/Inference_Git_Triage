@@ -3,6 +3,7 @@ from triage.db import DB_PATH
 import json
 import sys
 from collections import Counter
+from pathlib import Path
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.linear_model import LogisticRegression
 from sklearn.pipeline import make_pipeline
@@ -11,6 +12,20 @@ from sklearn.pipeline import make_pipeline
 REPO = "langchain-ai/langchain"
 JOB_ID =  sys.argv[1]
 print(JOB_ID)
+RESULTS_PATH = Path(__file__).resolve().parent.parent / "eval_results.json"
+
+
+def llm_summary(n, correct, misses):
+    confusions = Counter((truth, pred) for _, _, truth, pred in misses)
+    return {
+        "llm": {"correct": correct, "n": n, "accuracy": correct / n},
+        "misses": len(misses),
+        "top_confusions": [
+            {"truth": t, "pred": p, "count": k} for (t, p), k in confusions.most_common(5)
+        ],
+    }
+
+
 def is_holdout(number: int) -> bool:
     return number % 5 == 0
 
@@ -140,18 +155,23 @@ if __name__ == "__main__":
     llm_type = lambda number,title: results.get(number,{}).get("type")
     llm_comp = lambda number,title: results.get(number,{}).get("component")
     
+    summary = {"job_id": JOB_ID, "repo": REPO, "fields": {}}
+
     n, correct, misses = grade(test, llm_type, true_type, config,results)
     print(f"type       n={n}  LLM={correct / n:.0%}")
     print("Misses", len(misses))
+    summary["fields"]["type"] = llm_summary(n, correct, misses)
 
     n, correct, misses = grade(test, llm_comp,true_component, config,results)
     print(f"component  n={n}  LLM={correct / n:.0%}")
     print(misses)
     print("Misses",len(misses))
+    summary["fields"]["component"] = llm_summary(n, correct, misses)
 
     for field, fn in [("type", true_type), ("component", true_component)]:
         label, correct, n = majority_baseline(train, test, fn, config)
         print(f"{field:10} majority={label!r:20} {correct}/{n} = {correct/n:.0%}")
+        summary["fields"][field]["majority"] = {"label": label, "correct": correct, "n": n, "accuracy": correct / n}
     
     conn = sqlite3.connect(DB_PATH)
     issues = [(n, t, json.loads(l)) for n, t, l in conn.execute(
@@ -159,5 +179,10 @@ if __name__ == "__main__":
     for field, fn in [("type", true_type), ("component", true_component)]:
         c, n = classifier_baseline(issues, config, fn)
         print(f"{field:10} tfidf+logreg: {c}/{n} = {c/n:.0%}" if n else f"{field}: no data")
+        summary["fields"][field]["tfidf"] = {"correct": c, "n": n, "accuracy": c / n if n else None}
 
     conn.close()
+
+    # Read by scripts/build_site.py. Only records what was computed above.
+    with open(RESULTS_PATH, "w") as f:
+        json.dump(summary, f, indent=2)
