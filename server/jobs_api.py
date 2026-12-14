@@ -3,6 +3,7 @@ from pydantic import BaseModel,create_model
 from uuid import uuid4
 from typing import Literal
 import sqlite3
+from triage.config import generate_config
 from triage.db import DB_PATH
 from datetime import datetime,timezone
 import asyncio
@@ -37,8 +38,8 @@ def build_system_prompt(config,repo):
                 
                 Return ONLY in JSON object with these exact field:
                 
-                "type":      one of {config["types"].keys()}
-                "component": one of {tuple(config["components"].keys()) + ("other",)}"
+                "type":      one of {json.dumps(list(config['types']))}
+                "component": one of {json.dumps(list(config["display_names"].values()) + ["other"])}
                 "severity":  one of ["low", "medium", "high"]
                 "summary":   one sentence describing the issue
 
@@ -49,7 +50,7 @@ def build_system_prompt(config,repo):
 
     Here are more details about each components:
 
-    {config["components"].values()}"""
+    {"\n".join(f"- {config['display_names'][name]}: {desc}" for name,desc in config["components"].items())}"""
 
     return sys_prompt
 
@@ -120,6 +121,7 @@ async def run_fetch(repo):
         issue_count = conn.execute("SELECT COUNT(*) FROM issues WHERE repo=?",(repo,)).fetchone()
         conn.execute("UPDATE repos SET status='ready',issue_count=?,fetched_at=? WHERE repo=?",(issue_count[0],datetime.now(timezone.utc).isoformat(),repo))
         conn.commit()
+        await asyncio.to_thread(generate_config, repo)
     except Exception as e:
         conn.execute("UPDATE repos SET status='failed',error=? WHERE repo=?",(str(e),repo,))
         conn.commit()
@@ -199,6 +201,7 @@ async def queue_jobs(data: JobRequest):
 
 
 async def worker(job_id,repo):
+
     conn = sqlite3.connect(DB_PATH)
     row = conn.execute("SELECT label_config FROM repos WHERE repo=?",(repo,)).fetchone()
     if row is None or row[0] is None:
@@ -261,8 +264,20 @@ async def worker(job_id,repo):
             raw = raw.strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
 
             parsed = json.loads(raw)
+
+
+
+            back = {v:k for k,v in config["display_names"].items()}
+
+            parsed["component"] = back.get(parsed["component"], parsed["component"])
+
+    
+
+
             if parsed.get("component") not in components:
                 parsed["component"] = "other"
+            
+
             TriageModel.model_validate(parsed)
             # 5. WRITE BACK: UPDATE items SET status='done', result=?, finished_at=?
             conn.execute(
