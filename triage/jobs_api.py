@@ -166,6 +166,35 @@ async def job_results(job_id:str):
 async def run_job(job_id,repo,n_workers=10):
     await asyncio.gather(*[worker(job_id,repo) for _ in range(n_workers)])
 
+_background = set()
+
+async def resume_jobs():
+    """Restart workers for every job that still has pending items.
+
+    Called on startup, after init_db() has turned interrupted 'running'
+    items back into 'pending'. Skipped if the inference server is not
+    reachable, so items are not burned through their retry attempts.
+    """
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute(
+            "SELECT DISTINCT j.id, j.repo FROM jobs j "
+            "JOIN items i ON i.job_id = j.id WHERE i.status = 'pending'"
+        ).fetchall()
+    if not rows:
+        return []
+    try:
+        await client.models.list()
+    except Exception as e:
+        print(f"[resume] inference server unreachable at {INFERENCE_BASE_URL} ({e}); "
+              f"{len(rows)} job(s) left pending", flush=True)
+        return []
+    for job_id, repo in rows:
+        print(f"[resume] restarting {job_id} ({repo})", flush=True)
+        task = asyncio.create_task(run_job(job_id, repo))
+        _background.add(task)
+        task.add_done_callback(_background.discard)
+    return [job_id for job_id, _ in rows]
+
 @job_api.post("/v1/jobs")
 async def queue_jobs(data: JobRequest):
     job_id = "job_" + uuid4().hex[:12]
