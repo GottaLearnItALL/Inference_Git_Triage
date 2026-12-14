@@ -2,6 +2,8 @@ Inference Git Triage
 
 A batch triage service that sorts the open-issue backlog of a real open-source project, using a local LLM.
 
+Live report: https://gottalearnitall.github.io/Inference_Git_Triage/ (run stats, engine benchmarks, held-out accuracy, and a searchable explorer of all 667 triaged issues)
+
 The model is served by my own inference server (Qwen-Inference-Server repo: Qwen3-4B on MLX, hand-written continuous batching). This service talks to it only through its OpenAI-compatible API. No imports from the server code, and it does not need MLX installed.
 
 Workload: langchain-ai/langchain, 667 open issues (fetched 2026-12-09)
