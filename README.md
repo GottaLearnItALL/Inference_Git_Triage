@@ -4,7 +4,7 @@ A batch triage service that sorts the open-issue backlog of a real open-source p
 
 The model is served by my own inference server (Qwen-Inference-Server repo: Qwen3-4B on MLX, hand-written continuous batching). This service talks to it only through its OpenAI-compatible API. No imports from the server code, and it does not need MLX installed.
 
-Workload: langchain-ai/langchain, 594 open issues
+Workload: langchain-ai/langchain, 667 open issues (fetched 2026-12-09)
 
 What it does  
 Triages GitHub issues in bulk. You submit a job, background workers send every issue through the model, and each one comes back with a type, component, severity, and one-line summary, validated against a schema.  
@@ -23,7 +23,7 @@ POST /v1/jobs ──► SQLite (jobs + items) ──► 10 async workers
                                                 │  
                                      inference server  
 
-Job layer. Jobs and their items live in SQLite, so a crash mid-job loses nothing: on restart, interrupted items go back to pending and the job picks up where it left off.  
+Job layer. Jobs and their items live in SQLite, so a crash mid-job loses nothing: on restart, interrupted items go back to pending and the job picks up where it left off. Resume only starts if the inference server answers; otherwise items stay pending. RESUME_JOBS=0 turns it off.  
 
 Triage on a real backlog
 
@@ -36,13 +36,15 @@ after fix	181 / 181 done
 
 Every item ends either done or explicitly failed with a stored reason. Nothing is silently dropped.
 
-Early accuracy, 10 issues, not a proper held-out test:
+Accuracy on a held-out set
 
-field	model	always-guess-the-most-common
-component	8/9	6/9
-type	9/10	9/10
+Issues whose number is divisible by 5 are held out: 136 of 667. Label descriptions in the config are built only from the other issues' titles. Graded where the repo's own labels give exactly one answer: n=124 for type, n=114 for component. Full run, job_c442d24f4b7d, 667/667 done.
 
-The type number means nothing yet. Almost every issue in the sample was a bug, and the model predicted “bug” every time. A balanced, held-out evaluation is still to do.
+field	n	LLM	always-guess-the-most-common	tf-idf + logistic regression (trained on the other 531)
+type	124	96%	77% (bug)	90%
+component	114	73%	37% (core)	67%
+
+Reproduce: uv run python -m triage.eval job_c442d24f4b7d
 
 Where it broke, and what I changed
 
@@ -55,6 +57,5 @@ A database update silently matched zero rows because its parameters were in the 
 Retries couldn’t help: greedy decoding gives the same answer every time, so retrying the same prompt repeats the same mistake. Fixed by mapping out-of-list components to other before validation.
 Known gaps
 Severity is predicted but can’t be graded, because the repo has no severity labels.
-Accuracy so far comes from a small, non-held-out sample.
 
 End to end, 10 issues with caching on vs off: all 30 classification fields identical; 8/10 results byte-identical; 2 differed only in summary wording due to bf16 near-ties.
