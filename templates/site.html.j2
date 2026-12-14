@@ -3,250 +3,691 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Qwen inference server + issue triage: run report</title>
+<title>Qwen Inference Server × Git Triage: run report</title>
+<meta name="author" content="{{ author }}">
+<meta name="description" content="An LLM inference server built from scratch on a Mac Mini, used to triage {{ run.total }} open issues of {{ repo }}: throughput, run stats, held-out accuracy and a searchable backlog.">
 <style>
+  /* ---------- Tokens. Two brand colors: blue = this system, orange = the baseline it beats. ---------- */
   :root {
-    --bg: #f7f7f5;
-    --card: #ffffff;
-    --ink: #1b1d21;
-    --muted: #5f6570;
-    --line: #e3e4e8;
-    --accent: #2563eb;
-    --accent-soft: #dbe6fd;
-    --grey-bar: #b8bcc6;
-    --radius: 10px;
+    color-scheme: light;
+    --page: #f5f7fa;
+    --surface: #ffffff;
+    --surface-2: #eef2f7;
+    --ink: #172033;
+    --ink-2: #5a6478;
+    --hairline: #e3e7ee;
+    --grid: #e7e7e7;
+    --blue: #257de0;
+    --blue-strong: #1b64be;
+    --blue-soft: #e6f0fc;
+    --orange: #f47230;
+    --orange-soft: #fdeee5;
+    --neutral-mark: #c3c9d3;
+    --navy: #0e2341;
+    --navy-2: #16325a;
+    --on-navy: #ffffff;
+    --on-navy-2: #b9c6da;
+    --sev-high-bg: #fde8e8; --sev-high-ink: #9b1c1c;
+    --sev-med-bg: #fdf3dc;  --sev-med-ink: #7a5200;
+    --sev-low-bg: #e5f4ea;  --sev-low-ink: #1d6b3a;
+    --radius: 12px;
+    --shadow: 0 1px 2px rgba(16, 32, 64, .05), 0 4px 16px rgba(16, 32, 64, .04);
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      color-scheme: dark;
+      --page: #111418;
+      --surface: #191919;
+      --surface-2: #22262c;
+      --ink: #efefef;
+      --ink-2: #9c9c9c;
+      --hairline: #2c3038;
+      --grid: #303030;
+      --blue: #338ced;
+      --blue-strong: #84b9f3;
+      --blue-soft: #16273d;
+      --orange: #e76624;
+      --orange-soft: #3a2418;
+      --neutral-mark: #5b616b;
+      --navy: #0b1a30;
+      --navy-2: #13294a;
+      --sev-high-bg: #3d1d1d; --sev-high-ink: #f6a6a6;
+      --sev-med-bg: #3a2e14;  --sev-med-ink: #f2cf7d;
+      --sev-low-bg: #18321f;  --sev-low-ink: #8fd3a5;
+      --shadow: none;
+    }
+  }
+
   * { box-sizing: border-box; }
-  html { -webkit-text-size-adjust: 100%; }
-  body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--ink);
-    font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  }
-  .wrap { max-width: 1040px; margin: 0 auto; padding: 40px 20px 72px; }
-  a { color: var(--accent); text-decoration: none; }
+  html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 72px; }
+  body { margin: 0; background: var(--page); color: var(--ink); font: 16px/1.6 var(--font); }
+  a { color: var(--blue-strong); text-decoration: none; }
   a:hover { text-decoration: underline; }
-  h1 { font-size: 1.75rem; line-height: 1.25; margin: 0 0 10px; letter-spacing: -0.01em; }
-  h2 { font-size: 1.2rem; margin: 0 0 4px; }
-  .lede { color: var(--muted); margin: 0 0 14px; max-width: 760px; }
-  .links { display: flex; flex-wrap: wrap; gap: 10px; }
-  .links a {
-    border: 1px solid var(--line); background: var(--card);
-    padding: 6px 12px; border-radius: 999px; font-size: 0.9rem;
-  }
-  section { margin-top: 48px; }
-  .section-sub { color: var(--muted); margin: 0 0 18px; font-size: 0.95rem; }
+  .container { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
   .num { font-variant-numeric: tabular-nums; }
+  .visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ---------- Hero ---------- */
+  .hero { background: linear-gradient(160deg, var(--navy) 0%, var(--navy-2) 100%); color: var(--on-navy); padding: 72px 0 56px; }
+  .eyebrow { display: inline-flex; gap: 8px; align-items: center; font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--on-navy-2); }
+  .eyebrow::before { content: ""; width: 24px; height: 3px; border-radius: 2px; background: var(--orange); }
+  .hero h1 { font-size: clamp(1.9rem, 4.2vw, 3rem); line-height: 1.12; letter-spacing: -.02em; margin: 14px 0 16px; max-width: 900px; }
+  .hero h1 em { font-style: normal; color: #8fc0f5; }
+  .hero p.lede { font-size: 1.1rem; color: var(--on-navy-2); max-width: 760px; margin: 0 0 28px; }
+  .cta { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 44px; }
+  .btn { display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: .95rem; }
+  .btn:hover { text-decoration: none; }
+  .btn-primary { background: var(--orange); color: #1a0d05; }
+  .btn-primary:hover { filter: brightness(1.06); }
+  .btn-ghost { border: 1px solid rgba(255,255,255,.28); color: var(--on-navy); }
+  .btn-ghost:hover { background: rgba(255,255,255,.08); }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1px; background: rgba(255,255,255,.12); border-radius: var(--radius); overflow: hidden; }
+  .kpi { background: rgba(14, 35, 65, .55); padding: 20px 22px; }
+  .kpi .v { font-size: 2.2rem; font-weight: 650; line-height: 1.1; letter-spacing: -.01em; }
+  .kpi .v .unit { font-size: 1.1rem; font-weight: 600; color: var(--on-navy-2); margin-left: 2px; }
+  .kpi .l { font-size: .88rem; color: var(--on-navy-2); margin-top: 6px; }
+  .kpi .v.accent { color: #ffb48a; }
+
+  /* ---------- Sticky nav ---------- */
+  .nav { position: sticky; top: 0; z-index: 20; background: color-mix(in srgb, var(--surface) 92%, transparent); backdrop-filter: saturate(1.4) blur(10px); -webkit-backdrop-filter: saturate(1.4) blur(10px); border-bottom: 1px solid var(--hairline); }
+  .nav .container { display: flex; align-items: center; gap: 20px; height: 56px; overflow-x: auto; scrollbar-width: none; }
+  .nav .container::-webkit-scrollbar { display: none; }
+  .brand { font-weight: 700; white-space: nowrap; color: var(--ink); display: inline-flex; align-items: center; gap: 8px; }
+  .brand .dot { width: 10px; height: 10px; border-radius: 3px; background: var(--blue); box-shadow: 6px 0 0 var(--orange); margin-right: 6px; }
+  .nav ul { display: flex; gap: 4px; list-style: none; margin: 0 0 0 auto; padding: 0; }
+  .nav a.link { display: block; padding: 6px 12px; border-radius: 999px; color: var(--ink-2); font-size: .9rem; font-weight: 500; white-space: nowrap; }
+  .nav a.link:hover, .nav a.link.active { background: var(--blue-soft); color: var(--blue-strong); text-decoration: none; }
+
+  /* ---------- Sections ---------- */
+  main section { padding: 72px 0 8px; }
+  .section-head { display: grid; grid-template-columns: auto 1fr; gap: 6px 18px; align-items: baseline; margin-bottom: 28px; }
+  .section-num { font-size: .85rem; font-weight: 700; color: var(--orange); letter-spacing: .08em; grid-row: span 2; padding-top: 6px; }
+  .section-head h2 { font-size: clamp(1.45rem, 2.6vw, 1.9rem); line-height: 1.2; letter-spacing: -.015em; margin: 0; }
+  .section-head p { margin: 0; color: var(--ink-2); max-width: 720px; }
+  h3 { font-size: 1.05rem; margin: 0 0 4px; letter-spacing: -.005em; }
+  .sub { color: var(--ink-2); font-size: .9rem; margin: 0 0 16px; }
+
+  .card { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius); box-shadow: var(--shadow); padding: 22px 24px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid-main { display: grid; grid-template-columns: 1.65fr 1fr; gap: 16px; }
+  .grid-3.backlog { grid-template-columns: 1fr 1.45fr 1fr; }
+  .stack { display: grid; gap: 16px; }
 
   /* Stat cards */
-  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
-  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 16px 18px; }
-  .card .label { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
-  .card .value { font-size: 1.7rem; font-weight: 650; line-height: 1.2; margin-top: 4px; font-variant-numeric: tabular-nums; }
-  .card .value.small { font-size: 1.05rem; font-weight: 600; }
-  .card .hint { font-size: 0.85rem; color: var(--muted); margin-top: 4px; }
-  .value.ok { color: var(--accent); }
+  .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 16px; }
+  .meta { display: grid; grid-template-columns: auto 1fr; gap: 10px 16px; margin: 4px 0 0; font-size: .92rem; }
+  .meta dt { color: var(--ink-2); }
+  .meta dd { margin: 0; overflow-wrap: anywhere; }
+  .stat .label { font-size: .85rem; color: var(--ink-2); font-weight: 500; }
+  .stat .value { font-size: 1.6rem; white-space: nowrap; font-weight: 650; line-height: 1.2; margin-top: 4px; letter-spacing: -.01em; }
+  .stat .value.text { font-size: 1.1rem; font-weight: 600; line-height: 1.35; }
+  .stat .hint { font-size: .85rem; color: var(--ink-2); margin-top: 4px; }
+  .stat .value.good { color: var(--blue-strong); }
+  .stat { border-top: 3px solid transparent; }
+  .stat.accent-blue { border-top-color: var(--blue); }
+  .stat.accent-orange { border-top-color: var(--orange); }
 
-  /* Engine */
-  .panel { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px; }
-  .engine-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 12px; }
-  .engine-side { display: grid; gap: 12px; }
-  .bars { display: grid; gap: 14px; margin-top: 14px; }
-  .bar-row { display: grid; grid-template-columns: 56px 1fr; gap: 10px; align-items: center; }
-  .bar-row .c { font-size: 0.85rem; color: var(--muted); }
-  .bar-pair { display: grid; gap: 4px; }
-  .bar { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; }
-  .bar span.fill { display: block; height: 14px; border-radius: 3px; min-width: 2px; }
-  .bar.naive span.fill { background: var(--grey-bar); }
-  .bar.batched span.fill { background: var(--accent); }
-  .bar.missing { color: var(--muted); }
-  .legend { display: flex; gap: 16px; font-size: 0.85rem; color: var(--muted); flex-wrap: wrap; }
-  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 2px; margin-right: 6px; vertical-align: -1px; }
-  .big { font-size: 2.2rem; font-weight: 700; line-height: 1.1; font-variant-numeric: tabular-nums; }
-  .big .accent { color: var(--accent); }
-  .big small { font-size: 0.95rem; font-weight: 500; color: var(--muted); }
-  .why { font-size: 0.9rem; color: var(--muted); margin: 10px 0 0; }
-  .panel h3 { margin: 0 0 6px; font-size: 1rem; }
+  /* Legend */
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: .85rem; color: var(--ink-2); margin: 0 0 12px; padding: 0; list-style: none; }
+  .legend li { display: inline-flex; align-items: center; gap: 8px; }
+  .key { width: 12px; height: 12px; border-radius: 3px; display: inline-block; flex: none; }
+  .key.blue { background: var(--blue); } .key.orange { background: var(--orange); } .key.neutral { background: var(--neutral-mark); }
+  .key.line { height: 3px; border-radius: 2px; width: 16px; }
+
+  /* SVG charts */
+  svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+  svg .grid line { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+  svg .axis text, svg .tick { fill: var(--ink-2); font-size: 12px; font-family: var(--font); }
+  svg .baseline { stroke: var(--ink-2); stroke-width: 1; opacity: .5; shape-rendering: crispEdges; }
+  svg .m-naive { fill: var(--orange); }
+  svg .m-batched { fill: var(--blue); }
+  svg .val { fill: var(--ink); font-size: 12px; font-weight: 600; font-family: var(--font); text-anchor: middle; }
+  svg .val.muted { fill: var(--ink-2); font-weight: 500; }
+  svg .hit { fill: transparent; cursor: default; }
+  svg .hit:hover { fill: var(--ink); fill-opacity: .04; }
+  svg .p-line { fill: none; stroke: var(--blue); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  svg .p-area { fill: var(--blue); fill-opacity: .1; }
+  svg .p-avg { stroke: var(--ink-2); stroke-width: 1.5; stroke-dasharray: 6 4; }
+  svg .p-dot { fill: var(--blue); stroke: var(--surface); stroke-width: 2; }
+  svg .cross { stroke: var(--ink-2); stroke-width: 1; opacity: 0; }
+  svg .cross-dot { fill: var(--blue); stroke: var(--surface); stroke-width: 2; opacity: 0; }
+
+  /* HTML bars (horizontal) */
+  .hbars { display: grid; gap: 10px; }
+  .hbar { display: grid; grid-template-columns: minmax(var(--name-min, 110px), 34%) 1fr; gap: 12px; align-items: center; border-radius: 6px; padding: 2px 4px; margin: 0 -4px; }
+  .hbar:hover { background: var(--surface-2); }
+  .hbar .name { font-size: .9rem; color: var(--ink); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .hbar .track { display: flex; align-items: center; gap: 8px; min-width: 0; }
+  .hbar .fill { height: 18px; border-radius: 0 4px 4px 0; min-width: 3px; background: var(--blue); flex: none; width: calc((100% - 56px) * var(--f, 0)); }
+  .hbar .fill.orange { background: var(--orange); }
+  .hbar .fill.neutral { background: var(--neutral-mark); }
+  .hbar .v { font-size: .88rem; font-weight: 600; white-space: nowrap; }
+
+  /* Before / after figures */
+  .figure .big { font-size: 2.3rem; font-weight: 700; line-height: 1.1; letter-spacing: -.02em; margin: 8px 0 14px; }
+  .figure .big .unit { font-size: 1rem; font-weight: 500; color: var(--ink-2); }
+  .figure .big .arrow { color: var(--ink-2); font-weight: 400; margin: 0 4px; }
+  .figure .big .after { color: var(--blue-strong); }
+  .pill { display: inline-block; font-size: .8rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; background: var(--blue-soft); color: var(--blue-strong); }
+  .why { font-size: .92rem; color: var(--ink-2); margin: 14px 0 0; }
+  .why strong { color: var(--ink); }
 
   /* Accuracy */
-  table { width: 100%; border-collapse: collapse; }
-  .acc th, .acc td { padding: 12px 10px; text-align: right; border-bottom: 1px solid var(--line); }
-  .acc th:first-child, .acc td:first-child { text-align: left; }
-  .acc th { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
-  .acc td { font-size: 1.35rem; font-variant-numeric: tabular-nums; }
-  .acc td.field { font-size: 1rem; font-weight: 600; }
-  .acc td .sub { display: block; font-size: 0.78rem; color: var(--muted); }
-  .acc td.llm { color: var(--accent); font-weight: 700; }
-  .acc-wrap { overflow-x: auto; }
-  .note { margin: 14px 0 0; font-size: 0.92rem; }
+  .acc-field + .acc-field { margin-top: 22px; padding-top: 22px; border-top: 1px solid var(--hairline); }
+  .acc-field .head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 12px; }
+  .acc-field .head .n { font-size: .85rem; color: var(--ink-2); }
+  .scale { display: grid; grid-template-columns: minmax(110px, 34%) 1fr; gap: 12px; font-size: .75rem; color: var(--ink-2); margin-top: 6px; }
+  .scale .ticks { width: calc(100% - 56px); display: flex; justify-content: space-between; border-top: 1px solid var(--grid); padding-top: 4px; }
+  .callout { display: flex; gap: 14px; align-items: flex-start; background: var(--orange-soft); border-radius: 10px; padding: 14px 16px; margin-top: 18px; font-size: .92rem; }
+  .callout .ico { flex: none; width: 22px; height: 22px; border-radius: 50%; background: var(--orange); color: #1a0d05; font-weight: 800; display: grid; place-items: center; font-size: .8rem; }
+  table.data { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  table.data th, table.data td { padding: 8px 10px; border-bottom: 1px solid var(--hairline); text-align: right; }
+  table.data th:first-child, table.data td:first-child { text-align: left; }
+  table.data th { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-2); font-weight: 600; }
+  table.data td { font-variant-numeric: tabular-nums; }
+  details.tv { margin-top: 14px; }
+  details.tv summary { cursor: pointer; font-size: .85rem; color: var(--blue-strong); font-weight: 600; list-style: none; display: inline-flex; gap: 6px; align-items: center; }
+  details.tv summary::-webkit-details-marker { display: none; }
+  details.tv summary::before { content: "▸"; transition: transform .15s; }
+  details.tv[open] summary::before { transform: rotate(90deg); }
+  details.tv .tv-body { margin-top: 10px; max-height: 320px; overflow: auto; }
 
   /* Explorer */
-  .filters { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr; gap: 10px; margin-bottom: 12px; }
-  .filters input, .filters select {
-    width: 100%; font: inherit; font-size: 0.95rem; padding: 9px 10px;
-    border: 1px solid var(--line); border-radius: 8px; background: var(--card); color: var(--ink);
-  }
-  .filters input:focus, .filters select:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
-  .count { font-size: 0.9rem; color: var(--muted); margin-bottom: 8px; }
-  .count strong { color: var(--ink); }
-  .list { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); max-height: 640px; overflow: auto; }
-  .issue { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .toolbar { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr auto; gap: 10px; margin-bottom: 14px; }
+  .toolbar input, .toolbar select, .toolbar button { width: 100%; font: inherit; font-size: .95rem; padding: 10px 12px; border: 1px solid var(--hairline); border-radius: 10px; background: var(--surface); color: var(--ink); }
+  .toolbar button { cursor: pointer; font-weight: 600; color: var(--ink-2); }
+  .toolbar button:hover { color: var(--ink); background: var(--surface-2); }
+  .toolbar input:focus, .toolbar select:focus, .toolbar button:focus-visible { outline: 3px solid var(--blue-soft); border-color: var(--blue); }
+  .count { display: flex; justify-content: space-between; align-items: baseline; font-size: .9rem; color: var(--ink-2); margin-bottom: 10px; }
+  .count strong { color: var(--ink); font-size: 1rem; }
+  .list { background: var(--surface); border: 1px solid var(--hairline); border-radius: var(--radius); max-height: 720px; overflow: auto; box-shadow: var(--shadow); }
+  .issue { padding: 14px 18px; border-bottom: 1px solid var(--hairline); display: grid; grid-template-columns: 76px 1fr; gap: 4px 12px; }
   .issue:last-child { border-bottom: 0; }
-  .issue .top { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
-  .issue .num-link { font-variant-numeric: tabular-nums; font-size: 0.9rem; }
-  .issue .title { font-weight: 600; }
-  .issue .summary { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
-  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-  .tag { font-size: 0.75rem; padding: 2px 8px; border-radius: 999px; background: #eff0f3; color: #3c414b; }
-  .tag.sev-high { background: #fde8e8; color: #9b1c1c; }
-  .tag.sev-medium { background: #fdf3dc; color: #8a5a00; }
-  .tag.sev-low { background: #e7f5ec; color: #1d6b3a; }
-  .empty { padding: 24px 16px; color: var(--muted); }
+  .issue:hover { background: var(--surface-2); }
+  .issue .num-link { font-variant-numeric: tabular-nums; font-size: .9rem; font-weight: 600; grid-row: span 3; padding-top: 1px; }
+  .issue .title { font-weight: 600; line-height: 1.4; }
+  .issue .summary { color: var(--ink-2); font-size: .9rem; }
+  .tags { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 4px; }
+  .tag { font-size: .75rem; font-weight: 500; padding: 2px 9px; border-radius: 999px; background: var(--surface-2); color: var(--ink-2); }
+  .tag.sev-high { background: var(--sev-high-bg); color: var(--sev-high-ink); }
+  .tag.sev-medium { background: var(--sev-med-bg); color: var(--sev-med-ink); }
+  .tag.sev-low { background: var(--sev-low-bg); color: var(--sev-low-ink); }
+  mark { background: var(--blue-soft); color: inherit; border-radius: 3px; padding: 0 1px; }
+  .empty { padding: 32px 18px; color: var(--ink-2); text-align: center; }
 
-  /* Where it broke */
-  .broke { padding-left: 20px; margin: 0; }
-  .broke li { margin-bottom: 10px; }
-  footer { margin-top: 56px; font-size: 0.85rem; color: var(--muted); }
+  /* Lessons */
+  .lesson { position: relative; padding-top: 26px; }
+  .lesson .tagline { position: absolute; top: -1px; left: 24px; background: var(--orange); color: #1a0d05; font-size: .72rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; padding: 3px 10px; border-radius: 0 0 6px 6px; }
+  .lesson h3 { font-size: 1.05rem; margin-bottom: 8px; }
+  .lesson p { margin: 0; color: var(--ink-2); font-size: .93rem; }
+  .lesson .fix { margin-top: 12px; font-size: .9rem; color: var(--ink); }
+  .lesson .fix b { color: var(--blue-strong); }
 
-  @media (max-width: 760px) {
-    .wrap { padding: 28px 16px 56px; }
-    h1 { font-size: 1.4rem; }
-    .engine-grid { grid-template-columns: 1fr; }
-    .filters { grid-template-columns: 1fr 1fr; }
-    .cards { grid-template-columns: 1fr 1fr; }
-    .filters input { grid-column: 1 / -1; }
-    .card .value { font-size: 1.45rem; }
-    .acc td { font-size: 1.1rem; }
+  /* Tooltip */
+  .tip { position: fixed; z-index: 50; pointer-events: none; background: var(--navy); color: #fff; font-size: .82rem; line-height: 1.45; padding: 8px 11px; border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.18); opacity: 0; transition: opacity .08s; max-width: 260px; }
+  .tip b { display: block; margin-bottom: 2px; }
+
+  /* ---------- Footer ---------- */
+  footer.site { margin-top: 96px; background: var(--navy); color: var(--on-navy-2); padding: 56px 0 28px; font-size: .92rem; }
+  footer.site .cols { display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 32px; }
+  footer.site h4 { color: #fff; font-size: .8rem; letter-spacing: .08em; text-transform: uppercase; margin: 0 0 12px; }
+  footer.site ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  footer.site a { color: #fff; }
+  footer.site .about { max-width: 380px; }
+  footer.site .brand { color: #fff; margin-bottom: 10px; }
+  footer.site .legal { border-top: 1px solid rgba(255,255,255,.12); margin-top: 40px; padding-top: 20px; display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: .82rem; }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 900px) {
+    .grid-main, .grid-2 { grid-template-columns: 1fr; }
+    .grid-3, .grid-3.backlog { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: repeat(3, 1fr); }
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .toolbar { grid-template-columns: 1fr 1fr; }
+    .toolbar input { grid-column: 1 / -1; }
+    footer.site .cols { grid-template-columns: 1fr; }
   }
+  @media (max-width: 640px) {
+    .container { padding: 0 16px; }
+    .hero { padding: 48px 0 40px; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .stat .value { font-size: 1.5rem; }
+    .kpi .v { font-size: 1.7rem; }
+    .nav ul { margin-left: 0; }
+    .brand-text { display: none; }
+    main section { padding-top: 56px; }
+    .card { padding: 18px; }
+    .issue { grid-template-columns: 1fr; }
+    .acc-field .hbar, .acc-field .scale { grid-template-columns: 1fr; gap: 2px; }
+    .acc-field .hbar .name { white-space: normal; font-size: .85rem; }
+    .acc-field .scale > span:first-child { display: none; }
+    .issue .num-link { grid-row: auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
 </style>
 </head>
 <body>
-<div class="wrap">
 
-<header>
-  <h1>An LLM inference server built from scratch, used to triage {{ run.total }} open issues of {{ repo }}.</h1>
-  <p class="lede">Qwen3-4B on MLX with a hand-written continuous-batching engine and prefix caching, on one Mac Mini. The engine is the core work, the triage run is the workload that exercises it, and the eval checks the output against the repo's own labels.</p>
-  <nav class="links">
-    <a href="{{ server_repo_url }}">Qwen-Inference-Server on GitHub</a>
-    <a href="{{ triage_repo_url }}">Inference_Git_Triage on GitHub</a>
-  </nav>
+<header class="hero" id="top">
+  <div class="container">
+    <span class="eyebrow">Systems project by {{ author }} · LLM serving</span>
+    <h1>An LLM inference server built from scratch, put to work on <em>{{ run.total }} real GitHub issues</em>.</h1>
+    <p class="lede">Qwen3-4B on MLX with a hand-written continuous-batching engine and prefix caching, running on one Mac Mini. The engine is the core work; triaging the {{ repo }} backlog is the workload that exercises it; a held-out eval checks the output.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="{{ server_repo_url }}">Qwen-Inference-Server →</a>
+      <a class="btn btn-ghost" href="{{ triage_repo_url }}">Inference_Git_Triage →</a>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="v accent">{{ peak_ratio }}</div><div class="l">peak throughput vs naive serving</div></div>
+      <div class="kpi"><div class="v num">{{ run.total }}</div><div class="l">issues triaged in {{ wall }}</div></div>
+      <div class="kpi"><div class="v">{{ accuracy[0].llm }}</div><div class="l">type accuracy, held-out (n={{ accuracy[0].n }})</div></div>
+      <div class="kpi"><div class="v">$0</div><div class="l">model cost: runs locally</div></div>
+    </div>
+  </div>
 </header>
 
+<nav class="nav" aria-label="Sections">
+  <div class="container">
+    <a class="brand" href="#top"><span class="dot" aria-hidden="true"></span><span class="brand-text">Run report</span></a>
+    <ul>
+      <li><a class="link" href="#run">Run</a></li>
+      <li><a class="link" href="#engine">Engine</a></li>
+      <li><a class="link" href="#accuracy">Accuracy</a></li>
+      <li><a class="link" href="#backlog">Backlog</a></li>
+      <li><a class="link" href="#explorer">Explorer</a></li>
+      <li><a class="link" href="#lessons">Lessons</a></li>
+    </ul>
+  </div>
+</nav>
+
+<main>
+
+<!-- 01 RUN REPORT -->
 <section id="run">
-  <h2>Run report</h2>
-  <p class="section-sub">One full triage job (<span class="num">{{ run.job_id }}</span>) over the whole open backlog.</p>
-  <div class="cards">
-    <div class="card"><div class="label">Repo</div><div class="value small"><a href="{{ repo_url }}">{{ repo }}</a></div></div>
-    <div class="card"><div class="label">Snapshot</div><div class="value small num">{{ run.snapshot_date }}</div><div class="hint">open issues fetched from GitHub</div></div>
-    <div class="card"><div class="label">Issues triaged</div><div class="value" data-check="total">{{ run.total }}</div></div>
-    <div class="card"><div class="label">Wall-clock</div><div class="value" data-check="wall">{{ wall }}</div><div class="hint">{{ per_min }} issues/min, 10 workers</div></div>
-    <div class="card"><div class="label">Done</div><div class="value ok" data-check="done">{{ run.done }}</div></div>
-    <div class="card"><div class="label">Failed</div><div class="value" data-check="failed">{{ run.failed }}</div>{% if run.other_status %}<div class="hint">{{ run.other_status }} not finished</div>{% endif %}</div>
-    <div class="card"><div class="label">Cost</div><div class="value">$0</div><div class="hint">local model, no API calls</div></div>
-    <div class="card"><div class="label">Model</div><div class="value small">{{ model }}</div></div>
-    <div class="card"><div class="label">Hardware</div><div class="value small">{{ hardware }}</div><div class="hint">~120 GB/s unified memory</div></div>
+  <div class="container">
+    <div class="section-head">
+      <span class="section-num">01</span>
+      <h2>Run report</h2>
+      <p>One full triage job over the whole open backlog: every issue went through the model, came back as JSON and was validated against a schema.</p>
+    </div>
+
+    <div class="stats">
+      <div class="card stat accent-blue"><div class="label">Issues triaged</div><div class="value num" data-check="total">{{ run.total }}</div><div class="hint">whole open backlog</div></div>
+      <div class="card stat accent-blue"><div class="label">Done</div><div class="value good num" data-check="done">{{ run.done }}</div><div class="hint">schema-valid results</div></div>
+      <div class="card stat"><div class="label">Failed</div><div class="value num" data-check="failed">{{ run.failed }}</div>{% if run.other_status %}<div class="hint">{{ run.other_status }} not finished</div>{% else %}<div class="hint">all items accounted for</div>{% endif %}</div>
+      <div class="card stat"><div class="label">Wall-clock</div><div class="value num" data-check="wall">{{ wall }}</div><div class="hint">{{ n_workers }} async workers</div></div>
+      <div class="card stat"><div class="label">Throughput</div><div class="value num">{{ per_min }}</div><div class="hint">issues per minute</div></div>
+      <div class="card stat accent-orange"><div class="label">Cost</div><div class="value">$0</div><div class="hint">no API calls</div></div>
+    </div>
+
+    <div class="grid-main" style="margin-top:16px">
+      <div class="card">
+        <h3>Run progress</h3>
+        <p class="sub">Issues completed over the job's wall-clock. A straight line means steady throughput: no stalls, no retry storms.</p>
+        <ul class="legend" aria-hidden="true">
+          <li><span class="key blue line"></span>issues done</li>
+          <li><span class="key line" style="background:var(--ink-2)"></span>average rate, {{ progress.avg.rate }}/min</li>
+        </ul>
+        <svg class="chart" id="progress-chart" viewBox="0 0 {{ progress.W }} {{ progress.H }}" role="img" aria-labelledby="progress-title">
+          <title id="progress-title">Cumulative issues done: {{ progress.end.n }} after {{ "%.1f"|format(progress.end.m) }} minutes</title>
+          <g class="grid">
+            {% for t in progress.yticks %}<line x1="{{ progress.ml }}" x2="{{ progress.ml + progress.pw }}" y1="{{ t.y }}" y2="{{ t.y }}"/>{% endfor %}
+          </g>
+          <g class="axis">
+            {% for t in progress.yticks %}<text x="{{ progress.ml - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.v }}</text>{% endfor %}
+            {% for t in progress.xticks %}<text x="{{ t.x }}" y="{{ progress.mt + progress.ph + 20 }}" text-anchor="middle">{{ t.v }}</text>{% endfor %}
+            <text x="{{ progress.ml + progress.pw / 2 }}" y="{{ progress.H - 2 }}" text-anchor="middle">minutes since start</text>
+          </g>
+          <path class="p-area" d="{{ progress.area }}"/>
+          <line class="p-avg" x1="{{ progress.avg.x1 }}" y1="{{ progress.avg.y1 }}" x2="{{ progress.avg.x2 }}" y2="{{ progress.avg.y2 }}"/>
+          <path class="p-line" d="{{ progress.line }}"/>
+          <circle class="p-dot" cx="{{ progress.end.x }}" cy="{{ progress.end.y }}" r="5"/>
+          <text class="val" x="{{ progress.end.x - 6 }}" y="{{ progress.end.y - 12 }}" text-anchor="end">{{ progress.end.n }} done</text>
+          <line class="cross" id="cross" x1="0" x2="0" y1="{{ progress.mt }}" y2="{{ progress.mt + progress.ph }}"/>
+          <circle class="cross-dot" id="cross-dot" r="5" cx="0" cy="0"/>
+          <rect id="progress-hit" class="hit" x="{{ progress.ml }}" y="{{ progress.mt }}" width="{{ progress.pw }}" height="{{ progress.ph }}"/>
+        </svg>
+        <details class="tv"><summary>Table view</summary><div class="tv-body">
+          <table class="data"><thead><tr><th>Minute</th><th>Issues done</th></tr></thead><tbody>
+            {% for r in progress.per_min %}<tr><td>{{ r.m }}</td><td>{{ r.done }}</td></tr>{% endfor %}
+          </tbody></table>
+        </div></details>
+      </div>
+
+      <div class="card">
+        <h3>Run details</h3>
+        <p class="sub">What ran, on what, against which data</p>
+        <dl class="meta">
+          <dt>Repository</dt><dd><a href="{{ repo_url }}">{{ repo }}</a></dd>
+          <dt>Snapshot</dt><dd class="num">{{ run.snapshot_date }}, {{ run.issue_count }} open issues</dd>
+          <dt>Job</dt><dd class="num">{{ run.job_id }}</dd>
+          <dt>Model</dt><dd>{{ model }}</dd>
+          <dt>Hardware</dt><dd>{{ hardware }}, ~120 GB/s unified memory</dd>
+          <dt>Pipeline</dt><dd>SQLite job queue → {{ n_workers }} async workers → OpenAI-compatible API → batched engine</dd>
+          <dt>Output</dt><dd>type, component, severity, one-line summary; validated with Pydantic</dd>
+        </dl>
+      </div>
+    </div>
   </div>
 </section>
 
+<!-- 02 ENGINE -->
 <section id="engine">
-  <h2>Engine</h2>
-  <p class="section-sub">{{ bench.throughput.note }}.</p>
-  <div class="engine-grid">
-    <div class="panel">
-      <h3>Throughput: one loop per request vs continuous batching</h3>
-      <div class="legend"><span><i style="background:var(--grey-bar)"></i>naive (mlx-lm per request)</span><span><i style="background:var(--accent)"></i>batched engine</span><span>{{ bench.throughput.unit }}</span></div>
-      <div class="bars">
-        {% for b in bars %}
-        <div class="bar-row">
-          <div class="c num">{{ b.c }} user{{ "s" if b.c != 1 }}</div>
-          <div class="bar-pair">
-            {% if b.naive is none %}
-            <div class="bar naive missing">not measured</div>
-            {% else %}
-            <div class="bar naive"><span class="fill" style="width:{{ b.naive_w }}%"></span><span class="num">{{ b.naive }}</span></div>
-            {% endif %}
-            {% if b.batched is none %}
-            <div class="bar batched missing">not measured</div>
-            {% else %}
-            <div class="bar batched"><span class="fill" style="width:{{ b.batched_w }}%"></span><span class="num">{{ b.batched }}</span></div>
-            {% endif %}
+  <div class="container">
+    <div class="section-head">
+      <span class="section-num">02</span>
+      <h2>The engine</h2>
+      <p>No vLLM, no Ollama. One loop owns the model; requests join the batch mid-flight and leave when they finish. Each step decodes one token for every active sequence in a single forward pass.</p>
+    </div>
+
+    <div class="grid-main">
+      <div class="card">
+        <h3>Throughput: one loop per request vs continuous batching</h3>
+        <p class="sub">{{ bench.throughput.note }}. Aggregate tokens per second across all users.</p>
+        <ul class="legend">
+          <li><span class="key orange"></span>Naive: mlx-lm, one loop per request</li>
+          <li><span class="key blue"></span>Batched engine (this system)</li>
+        </ul>
+        <svg class="chart" viewBox="0 0 {{ throughput.W }} {{ throughput.H }}" role="img" aria-labelledby="tp-title">
+          <title id="tp-title">Naive serving plateaus at {{ peak_naive }} tok/s; the batched engine reaches {{ peak_batched }} tok/s at 30 users.</title>
+          <g class="grid">
+            {% for t in throughput.ticks %}<line x1="{{ throughput.ml }}" x2="{{ throughput.ml + throughput.pw }}" y1="{{ t.y }}" y2="{{ t.y }}"/>{% endfor %}
+          </g>
+          <g class="axis">
+            {% for t in throughput.ticks %}<text x="{{ throughput.ml - 8 }}" y="{{ t.y + 4 }}" text-anchor="end">{{ t.v }}</text>{% endfor %}
+            {% for g in throughput.groups %}<text x="{{ g.cx }}" y="{{ throughput.mt + throughput.ph + 20 }}" text-anchor="middle">{{ g.c }}</text>{% endfor %}
+            <text x="{{ throughput.ml + throughput.pw / 2 }}" y="{{ throughput.H - 4 }}" text-anchor="middle">concurrent users</text>
+          </g>
+          {% for g in throughput.groups %}
+          <g>
+            {% for b in g.bars %}
+              {% if b.missing %}
+              <text class="val muted" x="{{ b.x }}" y="{{ b.y }}" style="font-size:10px">n/a</text>
+              {% else %}
+              <path class="m-{{ b.key }}" d="{{ b.d }}"/>
+              {% if b.label %}<text class="val" x="{{ b.lx }}" y="{{ b.ly }}">{{ b.v }}</text>{% endif %}
+              {% endif %}
+            {% endfor %}
+            <rect class="hit" x="{{ g.hx }}" y="{{ throughput.mt }}" width="{{ g.hw }}" height="{{ throughput.ph }}" data-tip="{{ g.tip }}"/>
+          </g>
+          {% endfor %}
+          <line class="baseline" x1="{{ throughput.ml }}" x2="{{ throughput.ml + throughput.pw }}" y1="{{ throughput.mt + throughput.ph }}" y2="{{ throughput.mt + throughput.ph }}"/>
+        </svg>
+        <p class="why"><strong>{{ peak_ratio }} at peak.</strong> Decoding is memory-bound: every token re-reads all ~2 GB of weights. Naive serving does that once per user, so it plateaus near {{ peak_naive }} tok/s. Batching reads the weights once per step for every user. Past 30 users the KV cache, not bandwidth, becomes the wall.</p>
+        <details class="tv"><summary>Table view</summary><div class="tv-body">
+          <table class="data"><thead><tr><th>Users</th><th>Naive tok/s</th><th>Batched tok/s</th><th>Speed-up</th></tr></thead><tbody>
+            {% for r in throughput.rows %}<tr><td>{{ r.c }}</td><td>{{ r.naive }}</td><td>{{ r.batched }}</td><td>{{ r.x }}</td></tr>{% endfor %}
+          </tbody></table>
+        </div></details>
+      </div>
+
+      <div class="stack">
+        <div class="card figure">
+          <h3>Prefix caching</h3>
+          <p class="sub">Triage job throughput, {{ bench.prefix_caching.unit }}</p>
+          <div class="big num">{{ prefix.before }}<span class="arrow">→</span><span class="after">{{ prefix.after }}</span> <span class="unit">{{ bench.prefix_caching.unit }}</span></div>
+          <div class="hbars">
+            <div class="hbar" data-tip="Before prefix caching|{{ prefix.before }} {{ bench.prefix_caching.unit }}"><span class="name">Before</span><span class="track"><span class="fill orange" style="--f:{{ prefix.bw / 100 }}"></span><span class="v num">{{ prefix.before }}</span></span></div>
+            <div class="hbar" data-tip="With prefix caching|{{ prefix.after }} {{ bench.prefix_caching.unit }}"><span class="name">After</span><span class="track"><span class="fill" style="--f:{{ prefix.aw / 100 }}"></span><span class="v num">{{ prefix.after }}</span></span></div>
           </div>
+          <p class="why"><span class="pill">{{ prefix.ratio }}</span> Every triage prompt starts with the same system prompt. The engine prefills it once and copies its KV cache instead of recomputing it for each issue.</p>
+        </div>
+        <div class="card figure">
+          <h3>Time to first token</h3>
+          <p class="sub">Same request, seconds until text appears</p>
+          <div class="big num">{{ ttft.before }}<span class="arrow">→</span><span class="after">{{ ttft.after }}</span> <span class="unit">{{ bench.ttft.unit }}</span></div>
+          <div class="hbars">
+            <div class="hbar" data-tip="Non-streaming|{{ ttft.before }} s to first text"><span class="name">Non-streaming</span><span class="track"><span class="fill orange" style="--f:{{ ttft.bw / 100 }}"></span><span class="v num">{{ ttft.before }} s</span></span></div>
+            <div class="hbar" data-tip="Streaming|{{ ttft.after }} s to first text"><span class="name">Streaming</span><span class="track"><span class="fill" style="--f:{{ ttft.aw / 100 }}"></span><span class="v num">{{ ttft.after }} s</span></span></div>
+          </div>
+          <p class="why"><span class="pill">{{ ttft.ratio }} sooner</span> Streaming sends tokens as they are made. Same total work; the user just sees text earlier.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 ACCURACY -->
+<section id="accuracy">
+  <div class="container">
+    <div class="section-head">
+      <span class="section-num">03</span>
+      <h2>Is the output right?</h2>
+      <p>Held-out issues (number divisible by 5) are graded against the repo's own labels, where those labels give exactly one answer. The model is compared with two baselines trained on the other issues.</p>
+    </div>
+
+    <div class="grid-main">
+      <div class="card">
+        <h3>Accuracy by field</h3>
+        <p class="sub">Share of held-out issues classified correctly</p>
+        <ul class="legend">
+          <li><span class="key neutral"></span>Always guess the most common label</li>
+          <li><span class="key orange"></span>TF-IDF + logistic regression</li>
+          <li><span class="key blue"></span>Qwen3-4B (this system)</li>
+        </ul>
+        {% for a in accuracy %}
+        <div class="acc-field">
+          <div class="head"><h3 style="text-transform:capitalize">{{ a.field }}</h3><span class="n">n = <span data-check="n-{{ a.field }}">{{ a.n }}</span> · {{ a.misses }} misses</span></div>
+          <div class="hbars">
+            {% for b in a.bars %}
+            <div class="hbar" data-tip="{{ a.field|capitalize }}: {{ b.name }}|{{ b.label }} correct ({{ b.detail }})">
+              <span class="name">{{ b.name }}</span>
+              <span class="track"><span class="fill {{ 'neutral' if b.key == 'majority' else 'orange' if b.key == 'tfidf' else '' }}" style="--f:{{ b.v|round(4) }}"></span><span class="v num"{% if b.key == 'llm' %} data-check="llm-{{ a.field }}"{% endif %}>{{ b.label }}</span></span>
+            </div>
+            {% endfor %}
+          </div>
+          <div class="scale" aria-hidden="true"><span></span><span class="ticks"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></span></div>
         </div>
         {% endfor %}
+        <details class="tv"><summary>Table view</summary><div class="tv-body">
+          <table class="data"><thead><tr><th>Field</th><th>n</th><th>Most common</th><th>TF-IDF + LR</th><th>LLM</th></tr></thead><tbody>
+            {% for a in accuracy %}<tr><td>{{ a.field }}</td><td>{{ a.n }}</td><td>{{ a.majority }} (“{{ a.majority_label }}”)</td><td>{{ a.tfidf }}</td><td>{{ a.llm }} ({{ a.llm_correct }}/{{ a.n }})</td></tr>{% endfor %}
+          </tbody></table>
+        </div></details>
       </div>
-      <p class="why"><strong>{{ peak_ratio }} peak.</strong> Decoding is memory-bound: naive serving re-reads all ~2 GB of weights per user per token. Batching reads them once per step for every user.</p>
-    </div>
-    <div class="engine-side">
-      <div class="panel">
-        <h3>Prefix caching</h3>
-        <div class="big">{{ bench.prefix_caching.before if bench.prefix_caching.before is not none else "—" }} <small>→</small> <span class="accent">{{ bench.prefix_caching.after if bench.prefix_caching.after is not none else "—" }}</span> <small>{{ bench.prefix_caching.unit }}</small></div>
-        <p class="why"><strong>{{ prefix_ratio }}.</strong> Every triage prompt starts with the same system prompt; the engine prefills it once and copies its KV cache instead of recomputing it per issue.</p>
-      </div>
-      <div class="panel">
-        <h3>Time to first token</h3>
-        <div class="big">{{ bench.ttft.non_streaming if bench.ttft.non_streaming is not none else "—" }} <small>→</small> <span class="accent">{{ bench.ttft.streaming if bench.ttft.streaming is not none else "—" }}</span> <small>{{ bench.ttft.unit }}</small></div>
-        <p class="why"><strong>{{ ttft_ratio }} sooner.</strong> Streaming sends tokens as they are made; same total work, the user just sees text earlier.</p>
+
+      <div class="card">
+        <h3>Where the misses are</h3>
+        <p class="sub">Top component confusions on the held-out set</p>
+        <table class="data">
+          <thead><tr><th>True label</th><th>Predicted</th><th>Issues</th></tr></thead>
+          <tbody>
+            {% for c in confusions %}<tr><td>{{ c.truth }}</td><td>{{ c.pred }}</td><td>{{ c.count }}</td></tr>{% endfor %}
+          </tbody>
+        </table>
+        <div class="callout"><span class="ico" aria-hidden="true">!</span><span>{{ error_line }}</span></div>
       </div>
     </div>
   </div>
 </section>
 
-<section id="accuracy">
-  <h2>Accuracy</h2>
-  <p class="section-sub">Held-out issues (number divisible by 5), graded against the repo's own labels where they give exactly one answer.</p>
-  <div class="panel acc-wrap">
-    <table class="acc">
-      <thead>
-        <tr><th>Field</th><th>n</th><th>Always guess most common</th><th>TF-IDF + logistic regression</th><th>LLM</th></tr>
-      </thead>
-      <tbody>
-        {% for a in accuracy %}
-        <tr>
-          <td class="field">{{ a.field }}</td>
-          <td data-check="n-{{ a.field }}">{{ a.n }}</td>
-          <td>{{ a.majority }}<span class="sub">“{{ a.majority_label }}”</span></td>
-          <td>{{ a.tfidf }}</td>
-          <td class="llm" data-check="llm-{{ a.field }}">{{ a.llm }}<span class="sub">{{ a.llm_correct }}/{{ a.n }}, {{ a.misses }} misses</span></td>
-        </tr>
-        {% endfor %}
-      </tbody>
-    </table>
-    <p class="note">{{ error_line }}</p>
+<!-- 04 BACKLOG -->
+<section id="backlog">
+  <div class="container">
+    <div class="section-head">
+      <span class="section-num">04</span>
+      <h2>What the backlog looks like</h2>
+      <p>The model's labels across all {{ issues|length }} triaged issues. Severity is predicted but can't be graded: the repo has no severity labels.</p>
+    </div>
+    <div class="grid-3 backlog">
+      {% for title, sub, dist in [("By type", "Issue kind", dist_type), ("By component", "Package the issue belongs to", dist_comp), ("By severity", "Model-predicted impact", dist_sev)] %}
+      <div class="card">
+        <h3>{{ title }}</h3>
+        <p class="sub">{{ sub }}, number of issues</p>
+        <div class="hbars"{% if dist is sameas dist_comp %} style="--name-min:150px"{% endif %}>
+          {% for d in dist %}
+          <div class="hbar" data-tip="{{ d.name }}|{{ d.count }} issues ({{ d.share }})"><span class="name">{{ d.name }}</span><span class="track"><span class="fill" style="--f:{{ d.w / 100 }}"></span><span class="v num">{{ d.count }}</span></span></div>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
   </div>
 </section>
 
+<!-- 05 EXPLORER -->
 <section id="explorer">
-  <h2>Backlog explorer</h2>
-  <p class="section-sub">Every triaged issue with the model's type, component, severity and one-line summary. Links go to the issue on GitHub.</p>
-  <div class="filters">
-    <input id="q" type="search" placeholder="Search titles and summaries" aria-label="Search titles and summaries">
-    <select id="f-type" aria-label="Filter by type"><option value="">All types</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select>
-    <select id="f-comp" aria-label="Filter by component"><option value="">All components</option>{% for c in components %}<option>{{ c }}</option>{% endfor %}</select>
-    <select id="f-sev" aria-label="Filter by severity"><option value="">All severities</option>{% for s in severities %}<option>{{ s }}</option>{% endfor %}</select>
+  <div class="container">
+    <div class="section-head">
+      <span class="section-num">05</span>
+      <h2>Backlog explorer</h2>
+      <p>Every triaged issue with the model's type, component, severity and one-line summary. Filter, search, and open any issue on GitHub.</p>
+    </div>
+    <div class="toolbar">
+      <label class="visually-hidden" for="q">Search titles and summaries</label>
+      <input id="q" type="search" placeholder="Search titles and summaries…" autocomplete="off">
+      <select id="f-type" aria-label="Filter by type"><option value="">All types</option>{% for t in types %}<option>{{ t }}</option>{% endfor %}</select>
+      <select id="f-comp" aria-label="Filter by component"><option value="">All components</option>{% for c in components %}<option>{{ c }}</option>{% endfor %}</select>
+      <select id="f-sev" aria-label="Filter by severity"><option value="">All severities</option>{% for s in severities %}<option>{{ s }}</option>{% endfor %}</select>
+      <button id="reset" type="button">Reset</button>
+    </div>
+    <div class="count"><span id="count" aria-live="polite"></span><span>Newest first</span></div>
+    <div class="list" id="list"></div>
   </div>
-  <div class="count" id="count" aria-live="polite"></div>
-  <div class="list" id="list"></div>
 </section>
 
-<section id="broke">
-  <h2>Where it broke</h2>
-  <ul class="broke">
-    <li><strong>Prefill froze the batch.</strong> Benchmarks said 132 tok/s at 10 users, the real workload got ~35. Per-step timing showed ~70% of engine time in prefill of ~600-token issues, which led to prefix caching.</li>
-    <li><strong>Memory “leak” that wasn't.</strong> RSS grew ~0.7 GB per request to 11 GB, but active memory stayed at ~2.8 GB: MLX was keeping freed buffers. Capping the cache at 1 GB holds it at ~4 GB.</li>
-    <li><strong>The input leaked the answer.</strong> LangChain's issue template has checkboxes for type and package. The prompt keeps only the description and error output.</li>
-    <li><strong>Retries couldn't help.</strong> Greedy decoding repeats the same mistake, so out-of-list components are mapped to “other” before validation instead.</li>
-  </ul>
-  <p class="note"><a href="{{ readme_url }}">Full write-up in the README →</a></p>
+<!-- 06 LESSONS -->
+<section id="lessons">
+  <div class="container">
+    <div class="section-head">
+      <span class="section-num">06</span>
+      <h2>Where it broke</h2>
+      <p>Each of these was found by measuring, not guessing. Full write-up in the <a href="{{ readme_url }}">README</a>.</p>
+    </div>
+    <div class="grid-2">
+      <div class="card lesson"><span class="tagline">Performance</span>
+        <h3>Prefill froze the batch</h3>
+        <p>Benchmarks said 132 tok/s at 10 users; the real workload got ~35. Per-step timing showed ~70% of engine time in prefill of ~600-token issues, while every other sequence waited.</p>
+        <p class="fix"><b>Fix:</b> prefix caching for the shared system prompt.</p>
+      </div>
+      <div class="card lesson"><span class="tagline">Memory</span>
+        <h3>A memory leak that wasn't</h3>
+        <p>Memory grew ~0.7 GB per request to 11 GB, but active memory stayed flat at ~2.8 GB. MLX was keeping freed buffers for reuse.</p>
+        <p class="fix"><b>Fix:</b> cap the buffer cache at 1 GB; memory holds at ~4 GB.</p>
+      </div>
+      <div class="card lesson"><span class="tagline">Data</span>
+        <h3>The input leaked the answer</h3>
+        <p>LangChain's issue template has checkboxes where reporters tick the type and package. Raw text would let the model read the label instead of inferring it.</p>
+        <p class="fix"><b>Fix:</b> parse the template; keep only the description and error output.</p>
+      </div>
+      <div class="card lesson"><span class="tagline">Reliability</span>
+        <h3>Retries couldn't help</h3>
+        <p>Greedy decoding gives the same answer every time, so retrying an invalid component just repeated the mistake.</p>
+        <p class="fix"><b>Fix:</b> map out-of-list components to “other” before validation.</p>
+      </div>
+    </div>
+  </div>
 </section>
 
-<footer>Static page generated by scripts/build_site.py from job {{ run.job_id }}. No data is fetched at view time.</footer>
-</div>
+</main>
+
+<footer class="site">
+  <div class="container">
+    <div class="cols">
+      <div class="about">
+        <div class="brand"><span class="dot" aria-hidden="true"></span>Qwen Inference Server × Git Triage</div>
+        <p>An LLM inference server written from scratch on MLX, and a batch triage service that runs on it through an OpenAI-compatible API.</p>
+        <p>Built by <strong style="color:#fff">{{ author }}</strong>.</p>
+      </div>
+      <div>
+        <h4>Code</h4>
+        <ul>
+          <li><a href="{{ server_repo_url }}">Qwen-Inference-Server</a></li>
+          <li><a href="{{ triage_repo_url }}">Inference_Git_Triage</a></li>
+          <li><a href="{{ readme_url }}">Full write-up (README)</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>About this report</h4>
+        <ul>
+          <li>Job <span class="num">{{ run.job_id }}</span></li>
+          <li>Issues snapshot {{ run.snapshot_date }} from <a href="{{ repo_url }}">{{ repo }}</a></li>
+          <li>{{ model }} on {{ hardware }}</li>
+        </ul>
+      </div>
+    </div>
+    <div class="legal">
+      <span>© {{ author }}. Static page generated by scripts/build_site.py. No data is fetched at view time; no tracking.</span>
+      <a href="#top">Back to top ↑</a>
+    </div>
+  </div>
+</footer>
+
+<div class="tip" id="tip" role="tooltip"></div>
 
 <script type="application/json" id="issues-data">{{ issues | tojson }}</script>
+<script type="application/json" id="progress-data">{{ progress.samples | tojson }}</script>
 <script>
 (function () {
+  "use strict";
   var REPO = {{ repo | tojson }};
+
+  /* ---------- Tooltip: any element with data-tip="Title|line|line" ---------- */
+  var tip = document.getElementById("tip");
+  function showTip(lines, x, y) {
+    tip.replaceChildren();
+    lines.forEach(function (t, i) {
+      var el = document.createElement(i === 0 ? "b" : "div");
+      el.textContent = t;
+      tip.appendChild(el);
+    });
+    var r = tip.getBoundingClientRect();
+    var left = Math.min(x + 14, window.innerWidth - r.width - 8);
+    var top = y - r.height - 12;
+    if (top < 8) top = y + 16;
+    tip.style.left = left + "px";
+    tip.style.top = top + "px";
+    tip.style.opacity = 1;
+  }
+  function hideTip() { tip.style.opacity = 0; }
+  document.addEventListener("pointermove", function (e) {
+    var el = e.target.closest && e.target.closest("[data-tip]");
+    if (el) showTip(el.getAttribute("data-tip").split("|"), e.clientX, e.clientY);
+    else if (!e.target.closest || !e.target.closest("#progress-hit")) hideTip();
+  });
+  document.addEventListener("scroll", hideTip, { passive: true });
+
+  /* ---------- Progress chart crosshair ---------- */
+  var P = JSON.parse(document.getElementById("progress-data").textContent);
+  var svg = document.getElementById("progress-chart");
+  var hit = document.getElementById("progress-hit");
+  var cross = document.getElementById("cross");
+  var dot = document.getElementById("cross-dot");
+  function onMove(e) {
+    var pt = svg.createSVGPoint();
+    pt.x = e.clientX; pt.y = e.clientY;
+    var p = pt.matrixTransform(svg.getScreenCTM().inverse());
+    var minute = Math.max(0, (p.x - P.x0) / P.pw * P.xmax);
+    var done = 0;
+    for (var i = 0; i < P.pts.length && P.pts[i][0] <= minute; i++) done = P.pts[i][1];
+    if (minute > P.pts[P.pts.length - 1][0]) { minute = P.pts[P.pts.length - 1][0]; done = P.pts[P.pts.length - 1][1]; }
+    var x = P.x0 + P.pw * minute / P.xmax;
+    var y = P.mt + P.ph - P.ph * done / P.ymax;
+    cross.setAttribute("x1", x); cross.setAttribute("x2", x);
+    dot.setAttribute("cx", x); dot.setAttribute("cy", y);
+    cross.style.opacity = .6; dot.style.opacity = 1;
+    var m = Math.floor(minute), s = Math.round((minute - m) * 60);
+    if (s === 60) { m += 1; s = 0; }
+    showTip([m + " min " + s + " s", done + " issues done"], e.clientX, e.clientY);
+  }
+  hit.addEventListener("pointermove", onMove);
+  hit.addEventListener("pointerleave", function () { cross.style.opacity = 0; dot.style.opacity = 0; hideTip(); });
+
+  /* ---------- Active section in nav ---------- */
+  var links = Array.prototype.slice.call(document.querySelectorAll(".nav a.link"));
+  if ("IntersectionObserver" in window) {
+    var io = new IntersectionObserver(function (entries) {
+      entries.forEach(function (en) {
+        if (!en.isIntersecting) return;
+        links.forEach(function (a) { a.classList.toggle("active", a.getAttribute("href") === "#" + en.target.id); });
+      });
+    }, { rootMargin: "-40% 0px -55% 0px" });
+    document.querySelectorAll("main section[id]").forEach(function (s) { io.observe(s); });
+  }
+
+  /* ---------- Explorer ---------- */
   var issues = JSON.parse(document.getElementById("issues-data").textContent);
   var q = document.getElementById("q");
   var fType = document.getElementById("f-type");
@@ -254,49 +695,55 @@
   var fSev = document.getElementById("f-sev");
   var list = document.getElementById("list");
   var count = document.getElementById("count");
+  issues.forEach(function (i) { i._text = (i.t + " " + i.sum).toLowerCase(); });
 
-  issues.forEach(function (i) {
-    i._text = (i.t + " " + i.sum).toLowerCase();
-  });
-
+  function highlight(parent, text, words) {
+    if (!words.length) { parent.textContent = text; return; }
+    var lower = text.toLowerCase(), i = 0;
+    while (i < text.length) {
+      var best = -1, len = 0;
+      words.forEach(function (w) {
+        var at = lower.indexOf(w, i);
+        if (at !== -1 && (best === -1 || at < best)) { best = at; len = w.length; }
+      });
+      if (best === -1) { parent.appendChild(document.createTextNode(text.slice(i))); break; }
+      if (best > i) parent.appendChild(document.createTextNode(text.slice(i, best)));
+      var mk = document.createElement("mark");
+      mk.textContent = text.slice(best, best + len);
+      parent.appendChild(mk);
+      i = best + len;
+    }
+  }
   function tag(text, cls) {
     var s = document.createElement("span");
     s.className = "tag" + (cls ? " " + cls : "");
     s.textContent = text;
     return s;
   }
-
-  function row(i) {
-    var d = document.createElement("div");
+  function row(i, words) {
+    var d = document.createElement("article");
     d.className = "issue";
     d.dataset.number = i.n;
-    var top = document.createElement("div");
-    top.className = "top";
     var a = document.createElement("a");
     a.className = "num-link";
     a.href = "https://github.com/" + REPO + "/issues/" + i.n;
     a.target = "_blank";
     a.rel = "noopener";
     a.textContent = "#" + i.n;
-    var t = document.createElement("span");
+    var t = document.createElement("div");
     t.className = "title";
-    t.textContent = i.t;
-    top.appendChild(a);
-    top.appendChild(t);
+    highlight(t, i.t, words);
     var s = document.createElement("div");
     s.className = "summary";
-    s.textContent = i.sum;
+    highlight(s, i.sum, words);
     var tags = document.createElement("div");
     tags.className = "tags";
     tags.appendChild(tag(i.type));
     tags.appendChild(tag(i.comp));
     tags.appendChild(tag(i.sev, "sev-" + i.sev));
-    d.appendChild(top);
-    d.appendChild(s);
-    d.appendChild(tags);
+    d.appendChild(a); d.appendChild(t); d.appendChild(s); d.appendChild(tags);
     return d;
   }
-
   function render() {
     var words = q.value.toLowerCase().split(/\s+/).filter(Boolean);
     var ty = fType.value, co = fComp.value, se = fSev.value;
@@ -307,7 +754,7 @@
       return words.every(function (w) { return i._text.indexOf(w) !== -1; });
     });
     var frag = document.createDocumentFragment();
-    hits.forEach(function (i) { frag.appendChild(row(i)); });
+    hits.forEach(function (i) { frag.appendChild(row(i, words)); });
     list.replaceChildren(frag);
     if (!hits.length) {
       var e = document.createElement("div");
@@ -315,14 +762,16 @@
       e.textContent = "No issues match these filters.";
       list.appendChild(e);
     }
-    count.innerHTML = "";
+    count.replaceChildren();
     var b = document.createElement("strong");
     b.textContent = hits.length;
     count.appendChild(b);
     count.appendChild(document.createTextNode(" of " + issues.length + " issues"));
   }
-
   [q, fType, fComp, fSev].forEach(function (el) { el.addEventListener("input", render); });
+  document.getElementById("reset").addEventListener("click", function () {
+    q.value = ""; fType.value = ""; fComp.value = ""; fSev.value = ""; render(); q.focus();
+  });
   render();
 })();
 </script>
