@@ -59,7 +59,7 @@ def true_component(labels: list[str], config: dict)->str | None:
 
 
 def grade(holdout, predict, truth_fn, config,results):
-    n = correct = 0
+    n = correct = missing = 0
     misses = []
 
     for number,title,labels in holdout:
@@ -77,6 +77,9 @@ def grade(holdout, predict, truth_fn, config,results):
         else:
             misses.append((number,title,truth,pred))
         
+    if missing:
+        # Gradable holdout issues with no 'done' result in this job (failed or never run).
+        print(f"warning: {missing} gradable holdout issues have no result in {JOB_ID}; not counted in n")
     return n,correct,misses
 
 
